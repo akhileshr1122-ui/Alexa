@@ -41,6 +41,9 @@ class Prefs(ctx: Context) {
     var apiKey: String get() = str("apiKey", ""); set(v) = putStr("apiKey", v.trim())
     var aiModel: String get() = str("aiModel", "claude-haiku-5-5"); set(v) = putStr("aiModel", v.trim())
 
+    var ergoKey: String get() = str("ergoKey", ""); set(v) = putStr("ergoKey", v.trim())
+    var ergoModel: String get() = str("ergoModel", "amazon/ergo-1.0"); set(v) = putStr("ergoModel", v.trim())
+    var ergoBase: String get() = str("ergoBase", "https://openrouter.ai/api/v1"); set(v) = putStr("ergoBase", v.trim())
     var geminiKey: String get() = str("geminiKey", ""); set(v) = putStr("geminiKey", v.trim())
     var geminiModel: String get() = str("geminiModel", "gemini-3.8-flash"); set(v) = putStr("geminiModel", v.trim())
     var groqKey: String get() = str("groqKey", ""); set(v) = putStr("groqKey", v.trim())

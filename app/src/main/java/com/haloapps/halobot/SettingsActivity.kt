@@ -230,6 +230,10 @@ class SettingsActivity : ComponentActivity() {
         })
 
         header("AI brain (optional)")
+        note("Main brain: Amazon Ergo through OpenRouter. Get a key at openrouter.ai → Keys (it starts with sk-or-). The others below are backups, tried in order.")
+        field("OpenRouter API key (for Ergo)", prefs.ergoKey, "sk-or-...", password = true) { prefs.ergoKey = it }
+        field("Ergo model", prefs.ergoModel, "amazon/ergo-1.0") { prefs.ergoModel = it.ifBlank { "amazon/ergo-1.0" } }
+        field("Endpoint (OpenAI-compatible)", prefs.ergoBase, "https://openrouter.ai/api/v1") { prefs.ergoBase = it.ifBlank { "https://openrouter.ai/api/v1" } }
         note("Add a Claude API key from console.anthropic.com to let your robot answer anything. Without it, the robot still works offline with 100+ built-in commands. Your key stays on this phone and is only sent to Anthropic's API.")
         if (prefs.apiKey.startsWith("sk-ant-oat")) col.addView(TextView(this).apply {
             text = "⚠ The saved key starts with sk-ant-oat. That's a Claude subscription login token (from Claude Code), not an API key, so it won't work here. Create an API key at console.anthropic.com → API Keys. It starts with sk-ant-api."

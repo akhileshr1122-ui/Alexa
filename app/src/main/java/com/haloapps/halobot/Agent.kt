@@ -256,11 +256,16 @@ ${if (facts.isEmpty()) "(nothing yet)" else facts.joinToString("\n") { "- $it" }
         val hist = memory.history()
         val errors = ArrayList<String>()
         val p = r.prefs
-        val order = listOf("Claude" to p.apiKey, "Groq" to p.groqKey, "Gemini" to p.geminiKey)
+        val order = listOf("Ergo" to p.ergoKey, "Claude" to p.apiKey, "Groq" to p.groqKey, "Gemini" to p.geminiKey)
         for ((name, key) in order) {
             if (key.isBlank() || (name == "Claude" && key.startsWith("sk-ant-oat"))) continue
             try {
-                val out = when (name) { "Claude" -> claude(sys, hist, userText); "Groq" -> groq(sys, hist, userText); else -> gemini(sys, hist, userText) }
+                val out = when (name) {
+                    "Ergo" -> ergo(sys, hist, userText)
+                    "Claude" -> claude(sys, hist, userText)
+                    "Groq" -> groq(sys, hist, userText)
+                    else -> gemini(sys, hist, userText)
+                }
                 if (!out.isNullOrBlank()) { lastProvider = name; lastError = ""; return out.trim() }
                 errors.add("$name: empty reply")
             } catch (e: java.net.SocketTimeoutException) { errors.add("$name: timeout") }
@@ -293,18 +298,45 @@ ${if (facts.isEmpty()) "(nothing yet)" else facts.joinToString("\n") { "- $it" }
     }
 
     // ---- Groq (OpenAI format) ----
+    // ---- Amazon Ergo (via OpenRouter or any OpenAI-compatible endpoint) ----
+    private fun ergo(sys: String, hist: List<Pair<String, String>>, user: String): String? {
+        val base = r.prefs.ergoBase.ifBlank { "https://openrouter.ai/api/v1" }.trimEnd('/')
+        val model = r.prefs.ergoModel.ifBlank { "amazon/ergo-1.0" }
+        return openAiLoop("$base/chat/completions", mapOf(
+            "Authorization" to "Bearer ${r.prefs.ergoKey}",
+            "HTTP-Referer" to "https://github.com/akhileshr1122-ui/Alexa",
+            "X-Title" to "Halo Bot",
+        ), model, sys, hist, user) { body ->
+            // Ergo always reasons; keep it short so the robot answers quickly. It needs a large token budget.
+            body.put("max_tokens", 8192)
+            if (base.contains("openrouter")) body.put("reasoning", JSONObject().put("effort", "low").put("exclude", true))
+            else body.put("reasoning_effort", "low")
+        }
+    }
+
     private fun groq(sys: String, hist: List<Pair<String, String>>, user: String): String? {
+        var model = r.prefs.groqModel.ifBlank { AiChat.DEFAULT_GROQ }
+        if (model in AiChat.RETIRED_GROQ) { model = AiChat.DEFAULT_GROQ; r.prefs.groqModel = model }
+        return openAiLoop("https://api.groq.com/openai/v1/chat/completions", mapOf("Authorization" to "Bearer ${r.prefs.groqKey}"), model, sys, hist, user) { body ->
+            body.put("max_tokens", 1000)
+            if (model.contains("gpt-oss")) body.put("reasoning_effort", "low")
+        }
+    }
+
+    /** Tool-calling conversation loop for any OpenAI-style chat completions API. */
+    private fun openAiLoop(
+        url: String, headers: Map<String, String>, model: String,
+        sys: String, hist: List<Pair<String, String>>, user: String, tune: (JSONObject) -> Unit,
+    ): String? {
         val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", sys))
         hist.forEach { msgs.put(JSONObject().put("role", it.first).put("content", it.second)) }
         msgs.put(JSONObject().put("role", "user").put("content", user))
         val toolArr = JSONArray()
         tools.forEach { t -> toolArr.put(JSONObject().put("type", "function").put("function", JSONObject().put("name", t.name).put("description", t.desc).put("parameters", t.params))) }
-        var model = r.prefs.groqModel.ifBlank { AiChat.DEFAULT_GROQ }
-        if (model in AiChat.RETIRED_GROQ) { model = AiChat.DEFAULT_GROQ; r.prefs.groqModel = model }
         repeat(6) {
-            val body = JSONObject().put("model", model).put("messages", msgs).put("tools", toolArr).put("tool_choice", "auto").put("max_tokens", 1000)
-            if (model.contains("gpt-oss")) body.put("reasoning_effort", "low")
-            val resp = http("https://api.groq.com/openai/v1/chat/completions", mapOf("Authorization" to "Bearer ${r.prefs.groqKey}"), body)
+            val body = JSONObject().put("model", model).put("messages", msgs).put("tools", toolArr).put("tool_choice", "auto")
+            tune(body)
+            val resp = http(url, headers, body, 60000)
             val msg = resp.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
             val calls = msg.optJSONArray("tool_calls")
             if (calls == null || calls.length() == 0) return msg.optString("content").replace(Regex("(?s)<think>.*?</think>"), "").trim()

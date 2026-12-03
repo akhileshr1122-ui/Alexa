@@ -64,7 +64,7 @@ object Weather {
  */
 class AiChat(private val prefs: Prefs) {
     private val history = ArrayList<Pair<String, String>>() // role: "user" / "assistant"
-    val enabled: Boolean get() = prefs.apiKey.isNotBlank() || prefs.geminiKey.isNotBlank() || prefs.groqKey.isNotBlank()
+    val enabled: Boolean get() = prefs.apiKey.isNotBlank() || prefs.geminiKey.isNotBlank() || prefs.groqKey.isNotBlank() || prefs.ergoKey.isNotBlank()
     @Volatile var lastError = ""
     @Volatile var lastProvider = ""
 
